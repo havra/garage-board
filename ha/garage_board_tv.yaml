@@ -1,0 +1,60 @@
+# Staged Home Assistant automation. Leave DISABLED until Ricardo approves
+# permanent enablement. Controls physical devices: garage Sony TV
+# (media_player.sony_kd_43x80j_4 / remote.sony_kd_43x80j).
+#
+# Trigger light: light.garage_zw_garage (ZW Garage)
+# TV on: Home Assistant androidtv_remote network power (no ADB required)
+# App launch: remote.turn_on activity=us.example.garageboard
+# TV off: 5 minutes after the garage light turns off
+#
+# App launch: androidtv_remote on this TV has an empty activity_list and
+# will not start a sideloaded APK via remote.turn_on or play_media. The
+# reliable launch path is ADB from hermes (authorized 2026-11-18), run by
+# garage-board.service's launch_watch thread when this automation is ON.
+# The remote.turn_on activity call is kept as a best-effort extra.
+#
+# Does not replace existing motion-light automations:
+#   automation.garage_light_on, automation.sensor_light_garage
+
+id: garage_board_tv
+alias: Garage light -> Sony TV board
+description: >
+  When the garage light turns on, power on the garage Sony KD-43X80J via the
+  Android TV Remote network command and launch the Garage Board app. When the
+  light has been off for 5 minutes, turn the TV off. Staged disabled by default.
+initial_state: false
+mode: restart
+triggers:
+  - id: light_on
+    platform: state
+    entity_id: light.garage_zw_garage
+    to: "on"
+  - id: light_off
+    platform: state
+    entity_id: light.garage_zw_garage
+    to: "off"
+    for:
+      minutes: 5
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: light_on
+        sequence:
+          - action: media_player.turn_on
+            target:
+              entity_id: media_player.sony_kd_43x80j_4
+          - delay:
+              seconds: 3
+          - action: remote.turn_on
+            target:
+              entity_id: remote.sony_kd_43x80j
+            data:
+              activity: us.example.garageboard
+      - conditions:
+          - condition: trigger
+            id: light_off
+        sequence:
+          - action: media_player.turn_off
+            target:
+              entity_id: media_player.sony_kd_43x80j_4

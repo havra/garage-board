@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=3840, height=2160, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>HOME GARAGE · DEPARTURES</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="stage"><div class="frame">
+    <header class="mast">
+      <div class="mast-left">
+        <div class="crest">HOME</div>
+        <div class="station">
+          <div class="station-name">GARAGE DEPARTURES</div>
+          <div class="station-sub" id="station-sub">KD-43X80J · LIVE STATUS · 4K</div>
+        </div>
+      </div>
+      <div class="mast-center">
+        <div class="solari-clock" id="clock" aria-label="clock">
+          <span class="digit-pair" id="hh">00</span>
+          <span class="colon">:</span>
+          <span class="digit-pair" id="mm">00</span>
+          <span class="colon">:</span>
+          <span class="digit-pair" id="ss">00</span>
+        </div>
+        <div class="tz">PACIFIC · AMERICA/LOS_ANGELES</div>
+      </div>
+      <div class="mast-right">
+        <div class="board-no">BOARD 01</div>
+        <div class="version-line" id="version-line">v1.1.0 &middot; f82c372 &middot; 2026-11-19 19:42 PT</div>
+        <div class="updated" id="updated">UPDATING…</div>
+      </div>
+    </header>
+
+    <div class="ticker" id="ticker">
+      <div class="ticker-label">NOW BOARDING</div>
+      <div class="ticker-text" id="ticker-text">GATHERING STATUS FROM HOME ASSISTANT, KUMA, PROMETHEUS AND NTFY…</div>
+    </div>
+
+    <div class="rotator" id="rotator">
+      <div class="rotator-label">VIEW</div>
+      <div class="rotator-name" id="view-name">DEPARTURES</div>
+      <div class="rotator-dots" id="view-dots"></div>
+      <div class="rotator-hint" id="view-hint">CYCLING EVERY 4s</div>
+    </div>
+
+    <div class="cols" id="cols">
+      <span class="c-flt">FLT</span>
+      <span class="c-orig">ORIGIN</span>
+      <span class="c-dest">ITEM</span>
+      <span class="c-note">REMARKS</span>
+      <span class="c-stat">STATUS</span>
+      <span class="c-time">TIME</span>
+    </div>
+
+    <main class="rows" id="rows"></main>
+
+    <footer class="foot">
+      <div id="sources">SOURCES: —</div>
+      <div id="hint">LAN FEED · 10.0.0.20:8878 · SHA f82c372 · v1.1.0</div>
+    </footer>
+  </div></div>
+  <script src="/board.js"></script>
+</body>
+</html>
