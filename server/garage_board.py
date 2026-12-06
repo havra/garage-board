@@ -32,23 +32,23 @@ NTFY_CACHE = {"payload": None, "ts": 0.0}
 NTFY_LOCK = threading.Lock()
 RENDER_EVENTS = []
 RENDER_LOCK = threading.Lock()
-RENDER_FILE = Path("/root/garage-board/state/rendered.json")
+RENDER_FILE = Path(os.environ.get("GARAGE_BOARD_STATE", str(ROOT / "state" / "rendered.json")))
 
 KUMA_STATUS = [
     ("sensor.home_assistant_status", "sensor.home_assistant_uptime_1_day", "HA", "HOME AST"),
     ("sensor.traefik_status", "sensor.traefik_uptime_1_day", "TRAEFIK", "PROXY"),
-    ("sensor.synology_status", "sensor.synology_uptime_1_day", "SYNOLOGY", "NAS"),
-    ("sensor.dns_home_status", "sensor.dns_home_uptime_1_day", "DNS", "HOME DNS"),
-    ("sensor.hubitat_status", None, "HUBITAT", "C-8"),
-    ("sensor.dell_printer_status", "sensor.dell_printer_uptime_1_day", "PRINTER", "DELL"),
-    ("sensor.vpn_br_status", "sensor.vpn_br_uptime_1_day", "VPNBR", "BRAZIL"),
+    ("sensor.nas_status", "sensor.nas_uptime_1_day", "NAS", "NAS"),
+    ("sensor.dns_status", "sensor.dns_uptime_1_day", "DNS", "HOME DNS"),
+    ("sensor.hub_status", None, "HUB", "HUB"),
+    ("sensor.printer_status", "sensor.printer_uptime_1_day", "PRINTER", "LASER"),
+    ("sensor.vpn_status", "sensor.vpn_uptime_1_day", "VPN", "TUNNEL"),
 ]
 
 TCP_HOSTS = [
     ("HA", "10.0.0.222", 8123),
-    ("PMOX", "10.0.0.19", 8006),
-    ("HERMES", "127.0.0.1", 8080),
-    ("DOCKER", "10.0.0.10", 80),
+    ("HYPERVISOR", "10.0.0.19", 8006),
+    ("AGENT", "127.0.0.1", 8080),
+    ("APPS", "10.0.0.10", 80),
     ("GRAFANA", "10.0.0.154", 3000),
     ("PROM", "10.0.0.159", 9090),
     ("NTFY", "10.0.0.111", 80),
@@ -57,9 +57,16 @@ TCP_HOSTS = [
 
 
 def vault(name: str) -> str | None:
+    """Read a secret from the environment, or from an optional SECRETS_CLI."""
+    env_name = name.upper().replace("-", "_")
+    if os.environ.get(env_name):
+        return os.environ[env_name]
+    cli = os.environ.get("SECRETS_CLI")
+    if not cli:
+        return None
     try:
         p = subprocess.run(
-            ["hermes-secrets", "get", name],
+            [cli, "get", name],
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
@@ -67,9 +74,10 @@ def vault(name: str) -> str | None:
         )
         if p.returncode != 0:
             return None
-        return p.stdout.rstrip("\n") or None
+        return p.stdout.rstrip() or None
     except Exception:
         return None
+
 
 
 def http_json(url: str, headers: dict | None = None, timeout: float = 8.0):
@@ -169,24 +177,24 @@ def collect_ha(token):
         return rows, src_ok, err, states
 
     # Garage light / door
-    light = st(states, "light.garage_zw_garage")
-    light_t = fmt_time((states.get("light.garage_zw_garage") or {}).get("last_changed"))
+    light = st(states, "light.garage")
+    light_t = fmt_time((states.get("light.garage") or {}).get("last_changed"))
     if light == "on":
-        rows.append(row("LT01", "GARAGE", "LIGHT", "ZW GARAGE ON", "ON", "ok", light_t, 40))
+        rows.append(row("LT01", "GARAGE", "LIGHT", "GARAGE LIGHT ON", "ON", "ok", light_t, 40))
     elif light == "off":
-        rows.append(row("LT01", "GARAGE", "LIGHT", "ZW GARAGE OFF", "OFF", "info", light_t, 80))
+        rows.append(row("LT01", "GARAGE", "LIGHT", "GARAGE LIGHT OFF", "OFF", "info", light_t, 80))
     else:
         rows.append(row("LT01", "GARAGE", "LIGHT", f"STATE {light}", "CHECK", "warn", light_t, 20))
 
-    door = st(states, "cover.garage_door_virtual")
-    door_t = fmt_time((states.get("cover.garage_door_virtual") or {}).get("last_changed"))
+    door = st(states, "cover.garage_door")
+    door_t = fmt_time((states.get("cover.garage_door") or {}).get("last_changed"))
     if door == "open":
         rows.append(row("DR01", "GARAGE", "DOOR", "DOOR IS OPEN", "OPEN", "warn", door_t, 15))
     else:
         rows.append(row("DR01", "GARAGE", "DOOR", f"DOOR {door.upper()}", door.upper()[:10], "ok" if door == "closed" else "info", door_t, 70))
 
-    motion = st(states, "binary_sensor.zw_garage_motion_motion")
-    motion_t = fmt_time((states.get("binary_sensor.zw_garage_motion_motion") or {}).get("last_changed"))
+    motion = st(states, "binary_sensor.garage_motion")
+    motion_t = fmt_time((states.get("binary_sensor.garage_motion") or {}).get("last_changed"))
     if motion == "on":
         rows.append(row("MO01", "GARAGE", "MOTION", "MOTION DETECTED", "ACTIVE", "info", motion_t, 45))
 
@@ -229,25 +237,25 @@ def collect_ha(token):
             10 if not ok else 55,
         ))
 
-    # Synology security
-    syn = st(states, "binary_sensor.synology_security_status")
+    # NAS security
+    syn = st(states, "binary_sensor.nas_security_status")
     if syn == "on":
-        rows.append(row("AL01", "NAS", "SECURITY", "SYNOLOGY SECURITY UNSAFE", "ALERT", "warn",
-                        fmt_time((states.get("binary_sensor.synology_security_status") or {}).get("last_changed")), 18))
+        rows.append(row("AL01", "NAS", "SECURITY", "NAS SECURITY UNSAFE", "ALERT", "warn",
+                        fmt_time((states.get("binary_sensor.nas_security_status") or {}).get("last_changed")), 18))
 
     # Printer / X1
-    pr = st(states, "sensor.x1_carbon_print_status", "")
+    pr = st(states, "sensor.printer_job_status", "")
     if pr and pr not in ("unknown", "unavailable", "", "idle", "finish", "finished", "success"):
         sev = "warn" if pr.lower() in ("failed", "error", "offline") else "info"
-        rows.append(row("PR01", "BAMBU", "X1 CARBON", f"PRINT {pr.upper()}", pr.upper()[:10], sev,
-                        fmt_time((states.get("sensor.x1_carbon_print_status") or {}).get("last_changed")),
+        rows.append(row("PR01", "PRINTER", "X1 CARBON", f"PRINT {pr.upper()}", pr.upper()[:10], sev,
+                        fmt_time((states.get("sensor.printer_job_status") or {}).get("last_changed")),
                         16 if sev == "warn" else 65))
 
-    # Tesla wall connector if interesting
-    twc = st(states, "sensor.tesla_wall_connector_status", "")
+    # EV charger, if present
+    twc = st(states, "sensor.ev_charger_status", "")
     if twc and twc not in ("unknown", "unavailable", ""):
-        rows.append(row("EV01", "TESLA", "WALL CONN", twc.upper(), twc.upper()[:10],
-                        "info", fmt_time((states.get("sensor.tesla_wall_connector_status") or {}).get("last_changed")), 75))
+        rows.append(row("EV01", "EV", "CHARGER", twc.upper(), twc.upper()[:10],
+                        "info", fmt_time((states.get("sensor.ev_charger_status") or {}).get("last_changed")), 75))
 
     return rows, src_ok, err, states
 
@@ -280,8 +288,8 @@ def collect_grafana():
     rows = []
     ok = False
     err = None
-    user = vault("grafana_admin_user") or "hermes"
-    pw = vault("grafana_pass") or vault("grafana_hermes_pass")
+    user = vault("grafana_admin_user") or "admin"
+    pw = vault("grafana_pass") or vault("grafana_password")
     if not pw:
         return rows, False, "no_vault"
     import base64
@@ -359,7 +367,7 @@ def _collect_ntfy_fetch():
     ok = False
     err = None
     messages = []
-    for topic in ("n8n", "hermes"):
+    for topic in ("alerts", "agents"):
         try:
             _, raw = http_bytes(f"http://10.0.0.111/{topic}/json?poll=1&since=30m", timeout=6)
             ok = True
@@ -442,7 +450,7 @@ def collect_tcp():
 
 def collect_vpn_watch():
     rows = []
-    p = Path("/root/.hermes/state/vpn_tunnel_watch.json")
+    p = Path(os.environ.get("VPN_WATCH_FILE", str(ROOT / "state" / "vpn_watch.json")))
     if not p.exists():
         return rows, False, "no_state"
     try:
@@ -641,7 +649,7 @@ class Handler(BaseHTTPRequestHandler):
         self._suppress_body = False
 
 # --- App launch helper -------------------------------------------------
-# androidtv_remote on this Sony TV has an empty activity_list and will not
+# Some Android TV integrations expose an empty activity_list and will not
 # launch a sideloaded APK via remote.turn_on / play_media. When the staged
 # Home Assistant automation is enabled, this process watches the garage
 # light over the HA websocket and starts the app with ADB (now authorized).
@@ -649,8 +657,8 @@ class Handler(BaseHTTPRequestHandler):
 LAUNCH_PKG = "us.example.garageboard"
 LAUNCH_COMPONENT = "us.example.garageboard/.MainActivity"
 LAUNCH_TV = "10.0.0.30:5555"
-LAUNCH_AUTO = "automation.garage_light_sony_tv_board"
-LAUNCH_LIGHT = "light.garage_zw_garage"
+LAUNCH_AUTO = "automation.garage_light_tv_board"
+LAUNCH_LIGHT = "light.garage"
 
 
 def adb_launch(reason: str) -> bool:

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measure garage light ON -> TV on -> Garage Board visible.
 
-Run on hermes. Enables the staged automation only for the test window,
+Run on the board host. Enables the staged automation only for the test window,
 cycles the light, turns the TV off directly between cycles, then disables
 the automation and restores the original light state.
 """
@@ -20,93 +20,26 @@ from zoneinfo import ZoneInfo
 TZ = ZoneInfo("America/Los_Angeles")
 TV = "10.0.0.30:5555"
 PKG = "us.example.garageboard"
-LIGHT = "light.garage_zw_garage"
-TV_MP = "media_player.sony_kd_43x80j_4"
-AUTO_EID = "automation.garage_light_sony_tv_board"
+LIGHT = os.environ.get("LIGHT_ENTITY", "light.garage")
+TV_MP = os.environ.get("TV_ENTITY", "media_player.garage_tv")
+AUTO_EID = os.environ.get("AUTO_ENTITY", "automation.garage_light_tv_board")
 AUTO_ID = "garage_board_tv"
 HA = "http://10.0.0.222:8123"
 CYCLES = int(os.environ.get("GARAGE_BOARD_CYCLES", "4"))
 TIMEOUT = float(os.environ.get("GARAGE_BOARD_TIMEOUT", "75"))
 
 def vault(name):
-    p = subprocess.run(["hermes-secrets", "get", name], stdin=subprocess.DEVNULL,
+    env_name = name.upper().replace('-', '_')
+    if os.environ.get(env_name):
+        return os.environ[env_name]
+    cli = os.environ.get('SECRETS_CLI')
+    if not cli:
+        return None
+    p = subprocess.run([cli, 'get', name], stdin=subprocess.DEVNULL,
                        capture_output=True, text=True, timeout=15)
     if p.returncode != 0:
-        raise SystemExit(f"vault miss {name}")
-    return p.stdout.rstrip("\n")
-
-TOKEN = vault("hass_token")
-
-def now():
-    return time.time()
-
-def iso(ts=None):
-    return datetime.fromtimestamp(ts or now(), TZ).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3] + " PT"
-
-def ha(method, path, payload=None, timeout=20):
-    data = None if payload is None else json.dumps(payload).encode()
-    req = urllib.request.Request(
-        HA + path, data=data, method=method,
-        headers={"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"},
-    )
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        raw = r.read()
-        if not raw:
-            return r.status, None
-        try:
-            return r.status, json.loads(raw.decode())
-        except Exception:
-            return r.status, raw.decode()
-
-def ha_get(path):
-    return ha("GET", path)[1]
-
-def service(domain, service, payload):
-    return ha("POST", f"/api/services/{domain}/{service}", payload)
-
-def entity(eid):
-    return ha_get(f"/api/states/{eid}") or {}
-
-def adb(*args, timeout=15):
-    r = subprocess.run(["adb", "-s", TV, *args], capture_output=True, text=True, timeout=timeout)
-    return r.returncode, r.stdout, r.stderr
-
-def adb_shell(cmd, timeout=15):
-    rc, out, err = adb("shell", cmd, timeout=timeout)
-    return (out or "") + (err or "")
-
-def wakefulness():
-    out = adb_shell("dumpsys power | grep mWakefulness=")
-    for line in out.splitlines():
-        if "mWakefulness=" in line and "Changing" not in line:
-            return line.split("mWakefulness=", 1)[1].strip().split()[0]
-    return out.strip()[:80] or "?"
-
-def resumed_app():
-    out = adb_shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'")
-    if not out.strip():
-        out = adb_shell("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity'")
-    return " ".join(out.split())
-
-def tv_is_asleep(w=None):
-    w = (w or wakefulness()).lower().strip()
-    # Dreaming is the screensaver — the panel is still on.
-    return w in ("asleep", "dozing") or w.startswith("asleep") or w.startswith("dozing")
-
-def last_render(since=0.0):
-    try:
-        req = urllib.request.Request("http://10.0.0.20:8878/api/rendered/last")
-        with urllib.request.urlopen(req, timeout=3) as r:
-            data = json.loads(r.read().decode())
-        for ev in reversed(data.get("recent") or []):
-            if ev.get("peer") == "10.0.0.30" and float(ev.get("ts") or 0) >= since:
-                return ev
-        last = data.get("last") or {}
-        if last.get("peer") == "10.0.0.30" and float(last.get("ts") or 0) >= since:
-            return last
-    except Exception:
         return None
-    return None
+    return p.stdout.rstrip() or None
 
 def app_on_top(text=None):
     text = text or resumed_app()

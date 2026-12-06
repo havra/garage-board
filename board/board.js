@@ -33,7 +33,7 @@
     { id: "alerts", name: "ALERTS", hint: "CRITICAL AND DELAYED", match: (r) => r.severity === "crit" || r.severity === "warn" },
     { id: "hosts", name: "HOSTS AND MONITORS", hint: "KUMA · PROM · GRAFANA · TCP", match: (r) => ["KUMA","PROM","GRAFANA","HOST","HOSTS"].indexOf(r.origin) >= 0 },
     { id: "notices", name: "NOTICES", hint: "NTFY FEED", match: (r) => r.origin === "NTFY" },
-    { id: "local", name: "GARAGE AND WEATHER", hint: "LOCAL STATUS", match: (r) => ["GARAGE","METNO","VPN","BAMBU","NAS","TESLA"].indexOf(r.origin) >= 0 }
+    { id: "local", name: "GARAGE AND WEATHER", hint: "LOCAL STATUS", match: (r) => ["GARAGE","METNO","VPN","PRINTER","NAS","EV"].indexOf(r.origin) >= 0 }
   ];
 
   const rowsEl = document.getElementById("rows");

@@ -5,14 +5,14 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=/root/garage-board
-ExecStart=/usr/bin/python3 /root/garage-board/server/garage_board.py
+WorkingDirectory=/opt/garage-board
+ExecStart=/usr/bin/python3 /opt/garage-board/server/garage_board.py
 Restart=on-failure
 RestartSec=3
 Environment=PYTHONUNBUFFERED=1
 Environment=GARAGE_BOARD_BIND=10.0.0.20
 Environment=GARAGE_BOARD_PORT=8878
-# Token is read at runtime from hermes-secrets (hass_token). Not stored here.
+# Token is read at runtime from SECRETS_CLI (hass_token). Not stored here.
 
 [Install]
 WantedBy=multi-user.target
